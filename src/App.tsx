@@ -1,4 +1,4 @@
-import { JSX, useEffect, useRef } from 'react';
+import { JSX, useEffect, useRef, useState } from 'react';
 import 'ol/ol.css';
 import Map from 'ol/Map';
 import View from 'ol/View';
@@ -9,92 +9,224 @@ import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import Feature from 'ol/Feature';
 import Point from 'ol/geom/Point';
+import Icon from 'ol/style/Icon';
 import LineString from 'ol/geom/LineString';
 import { Style, Stroke, Fill, Circle as CircleStyle, Text } from 'ol/style';
 import { Coordinate } from 'ol/coordinate';
+
+import planeSrc from './plane.png';
+import api from "./Api";
 
 export default function App (): JSX.Element {
   const mapRef = useRef<HTMLDivElement>(null);
   const map = useRef<Map | null>(null);
   const vectorSource = useRef<VectorSource | null>(null);
 
+  const animationRef = useRef<number | null>(null);
+  const [isAnimating, setIsAnimating] = useState(false);
+  const iconRef = useRef<Icon>(new Icon({
+    src: planeSrc,
+    scale: 0.5,
+    rotation: 0,
+  }));
+
+  const currentStep = useRef<number>(0); // текущий сегмент маршрута
+  const startTimeRef = useRef<number | null>(null);
+  const durationPerSegment = 3000; // 3 секунды на участок
+
+  // Координаты точек
+  const [coords, setCoords] = useState<Coordinate[]>([]);
+  const airplaneFeature = useRef<Feature<Point>>(null);
+
+  // Загрузка данных и инициализация объекта карты
   useEffect(() => {
-    if (!mapRef.current || map.current) return;
+    api.getRoute()
+    .then(data => {
+      if (map.current || !mapRef.current) return;
 
-    // Источник для векторных данных
-    vectorSource.current = new VectorSource();
+      // Маппинг и сохранение данных данных
+      const coordsData: Coordinate[] = data.map((c: { lon: number; lat: number; }) => fromLonLat([c.lon, c.lat]));
+      const planeInitCoord = fromLonLat([data[0].lon, data[0].lat])
+      setCoords(coordsData);
 
-    // Векторный слой
-    const vectorLayer = new VectorLayer({
-      source: vectorSource.current,
-      style: new Style({
-        image: new CircleStyle({
-          radius: 6,
-          fill: new Fill({ color: 'red' }),
-          stroke: new Stroke({ color: 'white', width: 2 }),
+      // Источник для векторных данных
+      vectorSource.current = new VectorSource();
+
+      // Векторный слой
+      const vectorLayer = new VectorLayer({
+        source: vectorSource.current,
+        style: new Style({
+          image: new CircleStyle({
+            radius: 6,
+            fill: new Fill({ color: 'red' }),
+            stroke: new Stroke({ color: 'white', width: 2 }),
+          }),
+          stroke: new Stroke({
+            color: '#3399CC',
+            width: 3,
+          }),
+          text: new Text({
+            font: '14px sans-serif',
+            fill: new Fill({ color: 'black' }),
+            offsetY: -15,
+          }),
         }),
-        stroke: new Stroke({
-          color: '#3399CC',
-          width: 3,
-        }),
-        text: new Text({
-          font: '14px sans-serif',
-          fill: new Fill({ color: 'black' }),
-          offsetY: -15,
-        }),
-      }),
-    });
+      });
 
-    // Инициализация карты
-    map.current = new Map({
-      target: mapRef.current,
-      layers: [
-        new TileLayer({
-          source: new OSM(),
+      // Инициализация карты
+      map.current = new Map({
+        target: mapRef.current,
+        layers: [
+          new TileLayer({
+            source: new OSM(),
+          }),
+          vectorLayer
+        ],
+        view: new View({
+          center: fromLonLat([30.3158, 59.9343]),
+          zoom: 10,
         }),
-        vectorLayer
-      ],
-      view: new View({
-        center: fromLonLat([30.3158, 59.9343]),
-        zoom: 10,
-      }),
-    });
+      });
 
-    // Добавление координат
-    const coords: Coordinate[] = [
-      [28.3158, 59.5343],
-      [29.3058, 59.3343],
-      [30.3158, 59.7343],
-      [29.3258, 59.9343],
-      [28.3358, 59.8343],
-      [27.3258, 59.6343],
-    ];
+      // Добавление точек
+      coordsData.forEach((c) => {
+        vectorSource.current?.addFeature(new Feature(
+          {geometry: new Point(c)}
+        ))
+      })
 
-    // Точки
-    coords.forEach((c) => {
-      vectorSource.current?.addFeature(new Feature(
-        {geometry: new Point(fromLonLat(c))}
-      ))
+      // Добавление линий
+      for (let i = 0; i < coordsData.length - 1; i++) {
+        vectorSource.current?.addFeature(new Feature({
+          geometry: new LineString([
+            coordsData[i],
+            coordsData[i+1],
+          ]),
+        }))
+
+      }
+      
+      // Создание иконки ВС
+      const planeFeature = new Feature(new Point(planeInitCoord))
+
+      // Стиль иконки
+      const iconStyle = new Style({
+        image: iconRef.current,
+      });
+      planeFeature.setStyle(iconStyle);
+
+      vectorSource.current?.addFeature(planeFeature);
+      airplaneFeature.current = planeFeature;
+
+    })
+    .catch(e => {
+      console.log(e)
     })
 
-    // Линии
-    for (let i = 0; i < coords.length - 1; i++) {
-      vectorSource.current?.addFeature(new Feature({
-        geometry: new LineString([
-          fromLonLat(coords[i]),
-          fromLonLat(coords[i+1]),
-        ]),
-      }))
-
-    }
-
     return () => {
-      if (map.current) {
-        map.current.setTarget(undefined);
-        map.current = null;
-      }
+      if (map.current) map.current.setTarget(undefined);
     };
   }, []);
 
-  return <div ref={mapRef} style={{ width: '100%', height: '100%' }} />;
+  const animateSegment = () => {
+    if (currentStep.current >= coords.length - 1) {
+      setIsAnimating(false);
+      return;
+    }
+
+    const startCoord = coords[currentStep.current];
+    const endCoord = coords[currentStep.current + 1];
+    const [x1, y1] = startCoord;
+    const [x2, y2] = endCoord;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+
+    const step = (timestamp: number) => {
+      if (startTimeRef.current === null) startTimeRef.current = timestamp;
+
+      const elapsed = timestamp - startTimeRef.current;
+      const t = Math.min(elapsed / durationPerSegment, 1);
+
+      // Интерполяция позиции
+      const x = x1 + dx * t;
+      const y = y1 + dy * t;
+
+      if (airplaneFeature.current)
+        airplaneFeature.current.setGeometry(new Point([x, y]));
+
+      // Поворот
+      const angle = Math.atan2(dy, dx); // угол всего сегмента
+      iconRef.current.setRotation(1.5708 - angle);
+
+      if (t < 1) {
+        animationRef.current = requestAnimationFrame(step);
+      } else {
+        // Переход к следующему сегменту
+        currentStep.current += 1;
+        startTimeRef.current = null;
+
+        // Продолжаем анимацию
+        if (currentStep.current < coords.length - 1) {
+          animationRef.current = requestAnimationFrame(animateSegment);
+        } else {
+          setIsAnimating(false);
+        }
+      }
+    };
+
+    animationRef.current = requestAnimationFrame(step);
+  };
+
+  const startAnimation = () => {
+    if (isAnimating) return;
+    if (currentStep.current >= coords.length - 1) {
+      // Если маршрут пройден — начать заново
+      currentStep.current = 0;
+
+      if (airplaneFeature.current)
+        airplaneFeature.current.setGeometry(new Point(coords[0]));
+    }
+    animateSegment();
+    setIsAnimating(true);
+  };
+
+  const stopAnimation = () => {
+    if (animationRef.current !== null) {
+      cancelAnimationFrame(animationRef.current);
+      animationRef.current = null;
+      startTimeRef.current = null;
+      setIsAnimating(false);
+    }
+  };
+
+  const resetRoute = () => {
+    stopAnimation();
+    currentStep.current = 0;
+
+    if (airplaneFeature.current)
+      airplaneFeature.current.setGeometry(new Point(coords[0]));
+
+    const view = map.current?.getView();
+    view?.setCenter(coords[0]);
+    view?.setZoom(10);
+  };
+
+  return (
+    <div style={{ height: '100%' }}>
+      <div style={{ marginBottom: '10px' }}>
+        <button onClick={startAnimation} disabled={isAnimating}>
+          Запустить
+        </button>
+        <button onClick={stopAnimation} disabled={!isAnimating} style={{ marginLeft: '10px' }}>
+          Остановить
+        </button>
+        <button onClick={resetRoute} style={{ marginLeft: '10px' }}>
+          Сбросить
+        </button>
+      </div>
+
+      <div ref={mapRef} style={{ width: '100%', height: '100%' }} />
+    </div>
+    
+  );
 };

@@ -16,6 +16,7 @@ export default class FlightSimulator {
 
   private isRunning: boolean = false;
   private onUpdate: OnPositionUpdate;
+  private segmentProgress: number = 0; // t от 0 до 1
 
   constructor(coords: Coordinate[], onUpdate: OnPositionUpdate) {
     this.coords = coords;
@@ -30,6 +31,9 @@ export default class FlightSimulator {
     if (this.isRunning || this.currentStep >= this.coords.length - 1) return;
 
     this.isRunning = true;
+    if (this.startTime === null) {
+      this.startTime = performance.now() - this.segmentProgress * this.getDurationForCurrentSegment();
+    }
     this.animateSegment();
   }
 
@@ -38,6 +42,13 @@ export default class FlightSimulator {
       cancelAnimationFrame(this.animationId);
       this.animationId = null;
     }
+
+    if (this.startTime !== null) {
+      const elapsed = performance.now() - this.startTime;
+      const duration = this.getDurationForCurrentSegment();
+      this.segmentProgress = Math.min(elapsed / duration, 1);
+    }
+
     this.startTime = null;
     this.isRunning = false;
   }
@@ -45,6 +56,7 @@ export default class FlightSimulator {
   reset(): void {
     this.stop();
     this.currentStep = 0;
+    this.segmentProgress = 0;
   }
 
   private getDistance(coord1: Coordinate, coord2: Coordinate): number {
@@ -65,7 +77,15 @@ export default class FlightSimulator {
     return R * c; // расстояние в метрах
   }
 
-  private animateSegment = (timestamp: number = 0) => {
+  private getDurationForCurrentSegment(): number {
+    const startCoord = this.coords[this.currentStep];
+    const endCoord = this.coords[this.currentStep + 1];
+    const distance = this.getDistance(startCoord, endCoord);
+    const speedMPS = (this.speedKmh * 1000) / 3600;
+    return (distance / speedMPS) * 1000; // в миллисекундах
+  }
+
+  private animateSegment = (timestamp: number = performance.now()) => {
     if (this.currentStep >= this.coords.length - 1) {
       this.isRunning = false;
       return;
@@ -100,9 +120,10 @@ export default class FlightSimulator {
     if (t < 1) {
       this.animationId = requestAnimationFrame(this.animateSegment);
     } else {
-      // Переход к следующему сегменту
+      // корректировка под ориентацию изображения
       this.currentStep += 1;
       this.startTime = null;
+      this.segmentProgress = 0;
 
       if (this.currentStep < this.coords.length - 1) {
         this.animationId = requestAnimationFrame(this.animateSegment);

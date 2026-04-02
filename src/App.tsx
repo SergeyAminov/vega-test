@@ -18,6 +18,8 @@ import planeSrc from './plane.png';
 import api from './Api';
 import FlightSimulator from './FlightSimulator';
 
+import styles from './controls.module.css';
+
 export default function App(): JSX.Element {
   const mapRef = useRef<HTMLDivElement>(null);
   const map = useRef<Map | null>(null);
@@ -145,48 +147,41 @@ export default function App(): JSX.Element {
   };
 
   return (
-    <div style={{ height: '100%' }}>
-      <div style={{ marginBottom: '10px', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-        <button onClick={startAnimation} disabled={isAnimating}>
+    <div className={styles.mapHolder}>
+      {/* Панель управления поверх карты */}
+      <div className={styles.controls}>
+        <button className={styles.button} onClick={startAnimation} disabled={isAnimating}>
           Запустить
         </button>
-        <button onClick={stopAnimation} disabled={!isAnimating}>
+        <button className={styles.button} onClick={stopAnimation} disabled={!isAnimating}>
           Остановить
         </button>
-        <button onClick={resetRoute}>
+        <button className={styles.button} onClick={resetRoute}>
           Сбросить
         </button>
 
-        {/* Инпут для выбора скорости */}
-        <div style={{ marginLeft: '20px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <label>
+        <div className={styles.inputGroup}>
+          <label className={styles.label}>
             Скорость:
           </label>
           <input
             type="number"
-            min="100"
-            max="1200"
-            step="50"
+            min="0"
+            step={50}
             value={speed}
             onChange={(e) => {
               const value = e.target.value;
               const num = Number(value);
-              if (!isNaN(num) && num >= 100 && num <= 1200) {
+              if (!isNaN(num)) {
                 setSpeed(num);
               } else if (value === '') {
-                // Позволяет временно очистить поле
                 setSpeed(0);
               }
             }}
-            style={{
-              width: '80px',
-              padding: '4px',
-              borderRadius: '4px',
-              border: '1px solid #ccc',
-            }}
+            className={styles.input}
             aria-label="Скорость в км/ч"
           />
-          <span>км/ч</span>
+          <span className={styles.unit}>км/ч</span>
         </div>
       </div>
 

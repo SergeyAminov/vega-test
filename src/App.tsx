@@ -30,27 +30,49 @@ export default function App (): JSX.Element {
     rotation: 0,
   }));
 
-  const currentStep = useRef<number>(0); // текущий сегмент маршрута
+  const currentStep = useRef<number>(0);
   const startTimeRef = useRef<number | null>(null);
-  const durationPerSegment = 3000; // 3 секунды на участок
 
-  // Координаты точек
+  const [speed, setSpeed] = useState<number>(300); // км/ч
+  const speedRef = useRef<number>(speed);
+  useEffect(() => {
+    speedRef.current = speed;
+  }, [speed]);
+
   const [coords, setCoords] = useState<Coordinate[]>([]);
-  const airplaneFeature = useRef<Feature<Point>>(null);
+  const airplaneFeature = useRef<Feature<Point> | null>(null);
 
-  // Загрузка данных и инициализация объекта карты
+  // Функция для вычисления расстояния между двумя точками (в метрах)
+  const getDistance = (coord1: Coordinate, coord2: Coordinate): number => {
+    const [lon1, lat1] = coord1;
+    const [lon2, lat2] = coord2;
+
+    const R = 6371000; // радиус Земли в метрах
+    const f1 = (lat1 * Math.PI) / 180;
+    const f2 = (lat2 * Math.PI) / 180;
+    const df = ((lat2 - lat1) * Math.PI) / 180;
+    const dl = ((lon2 - lon1) * Math.PI) / 180;
+
+    const a =
+      Math.sin(df / 2) * Math.sin(df / 2) +
+      Math.cos(f1) * Math.cos(f2) *
+      Math.sin(dl / 2) * Math.sin(dl / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+    return R * c; // расстояние в метрах
+  };
+
+  // Загрузка данных и инициализация карты
   useEffect(() => {
     api.getRoute()
-    .then(data => {
-      if (map.current || !mapRef.current) return;
+      .then(data => {
+        if (map.current || !mapRef.current) return;
 
-      // Маппинг и сохранение данных данных
-      const coordsData: Coordinate[] = data.map((c: { lon: number; lat: number; }) => fromLonLat([c.lon, c.lat]));
-      const planeInitCoord = fromLonLat([data[0].lon, data[0].lat])
-      setCoords(coordsData);
+        const coordsData: Coordinate[] = data.map((c: { lon: number; lat: number; }) => fromLonLat([c.lon, c.lat]));
+        const planeInitCoord = coordsData[0];
+        setCoords(coordsData);
 
-      // Источник для векторных данных
-      vectorSource.current = new VectorSource();
+        vectorSource.current = new VectorSource();
 
       // Векторный слой
       const vectorLayer = new VectorLayer({
@@ -107,7 +129,7 @@ export default function App (): JSX.Element {
       }
       
       // Создание иконки ВС
-      const planeFeature = new Feature(new Point(planeInitCoord))
+      const planeFeature = new Feature<Point>(new Point(planeInitCoord));
 
       // Стиль иконки
       const iconStyle = new Style({
@@ -129,13 +151,18 @@ export default function App (): JSX.Element {
   }, []);
 
   const animateSegment = () => {
-    if (currentStep.current >= coords.length - 1) {
+    if (currentStep.current >= coords.length - 1 || !airplaneFeature.current) {
       setIsAnimating(false);
       return;
     }
 
     const startCoord = coords[currentStep.current];
     const endCoord = coords[currentStep.current + 1];
+
+    const distance = getDistance(startCoord, endCoord); // в метрах
+    const speedMPS = (speedRef.current * 1000) / 3600; // км/ч → м/с
+    const duration = (distance / speedMPS); // длительность в миллисекундах
+
     const [x1, y1] = startCoord;
     const [x2, y2] = endCoord;
     const dx = x2 - x1;
@@ -145,7 +172,7 @@ export default function App (): JSX.Element {
       if (startTimeRef.current === null) startTimeRef.current = timestamp;
 
       const elapsed = timestamp - startTimeRef.current;
-      const t = Math.min(elapsed / durationPerSegment, 1);
+      const t = Math.min(elapsed / duration, 1);
 
       // Интерполяция позиции
       const x = x1 + dx * t;
@@ -213,20 +240,52 @@ export default function App (): JSX.Element {
 
   return (
     <div style={{ height: '100%' }}>
-      <div style={{ marginBottom: '10px' }}>
+      <div style={{ marginBottom: '10px', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
         <button onClick={startAnimation} disabled={isAnimating}>
           Запустить
         </button>
-        <button onClick={stopAnimation} disabled={!isAnimating} style={{ marginLeft: '10px' }}>
+        <button onClick={stopAnimation} disabled={!isAnimating}>
           Остановить
         </button>
-        <button onClick={resetRoute} style={{ marginLeft: '10px' }}>
+        <button onClick={resetRoute}>
           Сбросить
         </button>
+
+        {/* Инпут для выбора скорости */}
+        <div style={{ marginLeft: '20px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <label>
+            Скорость:
+          </label>
+          <input
+            type="number"
+            min="100"
+            max="1200"
+            step="50"
+            value={speed}
+            onChange={(e) => {
+              const value = e.target.value;
+              const num = Number(value);
+              if (!isNaN(num) && num >= 100 && num <= 1200) {
+                setSpeed(num);
+              } else if (value === '') {
+                // Позволяет временно очистить поле
+                setSpeed(0);
+              }
+            }}
+            style={{
+              width: '80px',
+              padding: '4px',
+              borderRadius: '4px',
+              border: '1px solid #ccc',
+            }}
+            aria-label="Скорость в км/ч"
+          />
+          <span>км/ч</span>
+        </div>
+
       </div>
 
       <div ref={mapRef} style={{ width: '100%', height: '100%' }} />
-    </div>
-    
+    </div>    
   );
-};
+}

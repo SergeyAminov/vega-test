@@ -4,7 +4,7 @@ import Map from 'ol/Map';
 import View from 'ol/View';
 import TileLayer from 'ol/layer/Tile';
 import OSM from 'ol/source/OSM';
-import { fromLonLat } from 'ol/proj';
+import { fromLonLat, toLonLat } from 'ol/proj';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import Feature from 'ol/Feature';
@@ -39,6 +39,7 @@ export default function App(): JSX.Element {
   const [isAnimating, setIsAnimating] = useState(false);
   const [speed, setSpeed] = useState<number>(300);
   const [coords, setCoords] = useState<Coordinate[]>([]);
+  const [currentPosition, setCurrentPosition] = useState<Coordinate>([0, 0]);
 
   // Обновление отрисовки пройденного маршрута
   const updateProgressPath = useCallback((currentCoord: Coordinate) => {
@@ -124,7 +125,7 @@ export default function App(): JSX.Element {
       }),
     });
 
-     // Стили для начальной и конечной точек
+    // Стили для начальной и конечной точек
     const startCoord = coords[0];
     const endCoord = coords[coords.length - 1];
 
@@ -180,6 +181,10 @@ export default function App(): JSX.Element {
 
       // Обновляем пройденный маршрут
       updateProgressPath(coordinate);
+
+      // Обновляем текущую позицию для отображения
+      const [lon, lat] = toLonLat(coordinate);
+      setCurrentPosition([parseFloat(lon.toFixed(5)), parseFloat(lat.toFixed(5))]);
     });
 
     return () => {
@@ -226,12 +231,24 @@ export default function App(): JSX.Element {
 
     // Очистка пройденного пути
     progressSource.current?.clear();
+    setCurrentPosition([0, 0]);
+  };
+
+  const handleSpeedChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    const num = Number(value);
+    if (!isNaN(num)) {
+      setSpeed(num);
+    } else if (value === '') {
+      setSpeed(0);
+    }
   };
 
   return (
     <div className={styles.mapHolder}>
-      {/* Панель управления поверх карты */}
+      {/* Панель управления */}
       <div className={styles.controls}>
+        {/* Кнопки */}
         <button className={styles.button} onClick={startAnimation} disabled={isAnimating}>
           Запустить
         </button>
@@ -242,6 +259,7 @@ export default function App(): JSX.Element {
           Сбросить
         </button>
 
+        {/* Инпут скорости */}
         <div className={styles.inputGroup}>
           <label className={styles.label}>
             Скорость:
@@ -251,20 +269,18 @@ export default function App(): JSX.Element {
             min="0"
             step={50}
             value={speed}
-            onChange={(e) => {
-              const value = e.target.value;
-              const num = Number(value);
-              if (!isNaN(num)) {
-                setSpeed(num);
-              } else if (value === '') {
-                setSpeed(0);
-              }
-            }}
+            onChange={handleSpeedChange}
             className={styles.input}
             aria-label="Скорость в км/ч"
           />
           <span className={styles.unit}>км/ч</span>
         </div>
+      </div>
+
+      {/* Отображение текущих координат ВС */}
+      <div className={styles.coordinates}>
+        <span>Ш: {currentPosition[1]}</span>
+        <span>Д: {currentPosition[0]}</span>
       </div>
 
       <div ref={mapRef} style={{ width: '100%', height: '100%' }} />

@@ -38,6 +38,14 @@ export default class FlightSimulator {
     this.onUpdate = onUpdate;
   }
 
+  getCurrentStep(): number {
+    return this.currentStep;
+  }
+
+  getSegmentProgress(): number {
+    return this.segmentProgress;
+  }
+
   setSpeed(speed: number): void {
     this.speedKmh = speed;
   }

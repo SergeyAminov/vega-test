@@ -1,4 +1,4 @@
-import { JSX, useEffect, useRef, useState } from 'react';
+import { JSX, useCallback, useEffect, useRef, useState } from 'react';
 import 'ol/ol.css';
 import Map from 'ol/Map';
 import View from 'ol/View';
@@ -11,7 +11,7 @@ import Feature from 'ol/Feature';
 import Point from 'ol/geom/Point';
 import Icon from 'ol/style/Icon';
 import LineString from 'ol/geom/LineString';
-import { Style, Stroke, Fill, Circle as CircleStyle, Text } from 'ol/style';
+import { Style, Stroke, Fill, Circle as CircleStyle } from 'ol/style';
 import { Coordinate } from 'ol/coordinate';
 
 import planeSrc from './plane.png';
@@ -23,7 +23,10 @@ import styles from './controls.module.css';
 export default function App(): JSX.Element {
   const mapRef = useRef<HTMLDivElement>(null);
   const map = useRef<Map | null>(null);
-  const vectorSource = useRef<VectorSource | null>(null);
+
+  const vectorSource = useRef<VectorSource | null>(null); // Весь маршрут
+  const progressSource = useRef<VectorSource | null>(null); // Пройденный путь
+
   const airplaneFeature = useRef<Feature<Point> | null>(null);
   const iconRef = useRef<Icon>(new Icon({
     src: planeSrc,
@@ -36,6 +39,32 @@ export default function App(): JSX.Element {
   const [isAnimating, setIsAnimating] = useState(false);
   const [speed, setSpeed] = useState<number>(300);
   const [coords, setCoords] = useState<Coordinate[]>([]);
+
+  // Обновление отрисовки пройденного маршрута
+  const updateProgressPath = useCallback((currentCoord: Coordinate) => {
+    if (!progressSource.current || coords.length === 0) return;
+
+    progressSource.current.clear();
+
+    const segments: Coordinate[] = [];
+    const currentStep = flightSimulator.current?.getCurrentStep() ?? 0;
+
+    // Все пройденные контрольные точки
+    for (let i = 0; i <= currentStep; i++) {
+      segments.push(coords[i]);
+    }
+
+    // Добавляем текущую позицию, если она не совпадает с последней точкой
+    if (currentStep < coords.length - 1) {
+      segments.push(currentCoord);
+    }
+
+    if (segments.length > 1) {
+      progressSource.current.addFeature(new Feature({
+        geometry: new LineString(segments)
+      }));
+    }
+  }, [coords]);
 
   // Отдельный useEffect для загрузки маршрута
   useEffect(() => {
@@ -53,33 +82,41 @@ export default function App(): JSX.Element {
   useEffect(() => {
     if (coords.length === 0 || map.current || !mapRef.current) return;
 
+    // Основной источник — весь маршрут
     vectorSource.current = new VectorSource();
+    // Источник для пройденного пути
+    progressSource.current = new VectorSource();
 
-    const vectorLayer = new VectorLayer({
+    // Слой для оставшегося маршрута
+    const routeLayer = new VectorLayer({
       source: vectorSource.current,
       style: new Style({
-        image: new CircleStyle({
-          radius: 6,
-          fill: new Fill({ color: 'red' }),
-          stroke: new Stroke({ color: 'white', width: 2 }),
-        }),
         stroke: new Stroke({
-          color: '#3399CC',
+          color: '#1c3c6b',
           width: 3,
-        }),
-        text: new Text({
-          font: '14px sans-serif',
-          fill: new Fill({ color: 'black' }),
-          offsetY: -15,
+          lineDash: [5, 5],
         }),
       }),
     });
 
+    // Слой для пройденного пути
+    const progressLayer = new VectorLayer({
+      source: progressSource.current,
+      style: new Style({
+        stroke: new Stroke({
+          color: '#1c3c6b',
+          width: 3,
+        }),
+      }),
+    });
+
+    // Создание объекта карты
     map.current = new Map({
       target: mapRef.current,
       layers: [
         new TileLayer({ source: new OSM() }),
-        vectorLayer,
+        progressLayer,
+        routeLayer,
       ],
       view: new View({
         center: coords[0],
@@ -87,11 +124,35 @@ export default function App(): JSX.Element {
       }),
     });
 
-    // Добавление точек и линий
-    coords.forEach(coord => {
-      vectorSource.current?.addFeature(new Feature({ geometry: new Point(coord) }));
-    });
+     // Стили для начальной и конечной точек
+    const startCoord = coords[0];
+    const endCoord = coords[coords.length - 1];
 
+    const startFeature = new Feature({
+      geometry: new Point(startCoord),
+    });
+    startFeature.setStyle(new Style({
+      image: new CircleStyle({
+        radius: 7,
+        fill: new Fill({ color: 'rgba(0, 0, 0, 0)', }),
+        stroke: new Stroke({ color: '#134b9e', width: 3 }),
+      }),
+    }));
+
+    const endFeature = new Feature({
+      geometry: new Point(endCoord),
+    });
+    endFeature.setStyle(new Style({
+      image: new CircleStyle({
+        radius: 7,
+        fill: new Fill({ color: 'rgba(0, 0, 0, 0)', }),
+        stroke: new Stroke({ color: '#178143', width: 3 }),
+      }),
+    }));
+
+    vectorSource.current?.addFeatures([startFeature, endFeature]);
+
+    // Добавление линий
     for (let i = 0; i < coords.length - 1; i++) {
       vectorSource.current?.addFeature(new Feature({
         geometry: new LineString([coords[i], coords[i + 1]]),
@@ -116,12 +177,15 @@ export default function App(): JSX.Element {
         airplaneFeature.current.setGeometry(new Point(coordinate));
         iconRef.current.setRotation(rotation);
       }
+
+      // Обновляем пройденный маршрут
+      updateProgressPath(coordinate);
     });
 
     return () => {
       if (map.current) map.current.setTarget(undefined);
     };
-  }, [coords]);
+  }, [coords, updateProgressPath]);
 
   // Синхронизация скорости
   useEffect(() => {
@@ -159,6 +223,9 @@ export default function App(): JSX.Element {
       const rotation = FlightSimulator.calculateRotation(coords[0], coords[1]);
       iconRef.current.setRotation(rotation);
     }
+
+    // Очистка пройденного пути
+    progressSource.current?.clear();
   };
 
   return (

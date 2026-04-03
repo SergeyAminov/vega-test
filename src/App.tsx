@@ -67,8 +67,7 @@ export default function App(): JSX.Element {
     }
   }, [coords]);
 
-  // Отдельный useEffect для загрузки маршрута
-  useEffect(() => {
+  const loadRoute = useCallback(() => {
     api.getRoute()
       .then(data => {
         const coordsData: Coordinate[] = data.map((c: { lon: number; lat: number }) =>
@@ -79,9 +78,9 @@ export default function App(): JSX.Element {
       .catch(e => console.error('Ошибка при загрузке маршрута:', e));
   }, []);
 
-  // Инициализация карты после получения координат
+  // Загрузка карты
   useEffect(() => {
-    if (coords.length === 0 || map.current || !mapRef.current) return;
+    if (map.current || !mapRef.current) return;
 
     // Основной источник — весь маршрут
     vectorSource.current = new VectorSource();
@@ -120,10 +119,15 @@ export default function App(): JSX.Element {
         routeLayer,
       ],
       view: new View({
-        center: coords[0],
+        center: fromLonLat([30, 60]),
         zoom: 10,
       }),
     });
+  }, []);
+
+  // Инициализация маршрута после получения координат
+  useEffect(() => {
+    if (coords.length === 0) return;
 
     // Стили для начальной и конечной точек
     const startCoord = coords[0];
@@ -249,6 +253,9 @@ export default function App(): JSX.Element {
       {/* Панель управления */}
       <div className={styles.controls}>
         {/* Кнопки */}
+        <button className={styles.button} onClick={loadRoute}>
+          Загрузить маршрут
+        </button>
         <button className={styles.button} onClick={startAnimation} disabled={isAnimating}>
           Запустить
         </button>

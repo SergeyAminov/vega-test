@@ -104,6 +104,12 @@ export default function App(): JSX.Element {
     vectorSource.current?.addFeature(planeFeature);
     airplaneFeature.current = planeFeature;
 
+    // Выставление начального угла поворота иконки
+    if (coords.length > 1) {
+      const rotation = FlightSimulator.calculateRotation(coords[0], coords[1]);
+      iconRef.current.setRotation(rotation);
+    }
+
     // Инициализация симулятора
     flightSimulator.current = new FlightSimulator(coords, ({ coordinate, rotation }) => {
       if (airplaneFeature.current) {
@@ -147,6 +153,12 @@ export default function App(): JSX.Element {
     const view = map.current?.getView();
     view?.setCenter(coords[0]);
     view?.setZoom(10);
+
+    // Выставление начального угла поворота иконки
+    if (coords.length > 1) {
+      const rotation = FlightSimulator.calculateRotation(coords[0], coords[1]);
+      iconRef.current.setRotation(rotation);
+    }
   };
 
   return (

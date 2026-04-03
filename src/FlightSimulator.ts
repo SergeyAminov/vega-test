@@ -18,6 +18,21 @@ export default class FlightSimulator {
   private onUpdate: OnPositionUpdate;
   private segmentProgress: number = 0; // t от 0 до 1
 
+  /**
+   * Статическая функция для вычисления угла поворота между двумя координатами.
+   * @param from Начальная координата [x1, y1]
+   * @param to Конечная координата [x2, y2]
+   * @returns Угол поворота в радианах
+   */
+  static calculateRotation(from: Coordinate, to: Coordinate): number {
+    const [x1, y1] = from;
+    const [x2, y2] = to;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const angle = Math.atan2(dy, dx);
+    return Math.PI / 2 - angle; // коррекция для вертикальной иконки (нос вверх)
+  }
+
   constructor(coords: Coordinate[], onUpdate: OnPositionUpdate) {
     this.coords = coords;
     this.onUpdate = onUpdate;

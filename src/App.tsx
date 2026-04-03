@@ -37,82 +37,85 @@ export default function App(): JSX.Element {
   const [speed, setSpeed] = useState<number>(300);
   const [coords, setCoords] = useState<Coordinate[]>([]);
 
-  // Инициализация карты и загрузка маршрута
+  // Отдельный useEffect для загрузки маршрута
   useEffect(() => {
     api.getRoute()
       .then(data => {
-        if (map.current || !mapRef.current) return;
-
         const coordsData: Coordinate[] = data.map((c: { lon: number; lat: number }) =>
           fromLonLat([c.lon, c.lat])
         );
         setCoords(coordsData);
-
-        vectorSource.current = new VectorSource();
-
-        const vectorLayer = new VectorLayer({
-          source: vectorSource.current,
-          style: new Style({
-            image: new CircleStyle({
-              radius: 6,
-              fill: new Fill({ color: 'red' }),
-              stroke: new Stroke({ color: 'white', width: 2 }),
-            }),
-            stroke: new Stroke({
-              color: '#3399CC',
-              width: 3,
-            }),
-            text: new Text({
-              font: '14px sans-serif',
-              fill: new Fill({ color: 'black' }),
-              offsetY: -15,
-            }),
-          }),
-        });
-
-        map.current = new Map({
-          target: mapRef.current,
-          layers: [
-            new TileLayer({ source: new OSM() }),
-            vectorLayer,
-          ],
-          view: new View({
-            center: fromLonLat([30.3158, 59.9343]),
-            zoom: 10,
-          }),
-        });
-
-        // Добавление точек и линий
-        coordsData.forEach(coord => {
-          vectorSource.current?.addFeature(new Feature({ geometry: new Point(coord) }));
-        });
-
-        for (let i = 0; i < coordsData.length - 1; i++) {
-          vectorSource.current?.addFeature(new Feature({
-            geometry: new LineString([coordsData[i], coordsData[i + 1]]),
-          }));
-        }
-
-        // Инициализация самолёта
-        const planeFeature = new Feature<Point>(new Point(coordsData[0]));
-        planeFeature.setStyle(new Style({ image: iconRef.current }));
-        vectorSource.current?.addFeature(planeFeature);
-        airplaneFeature.current = planeFeature;
-
-        // Инициализация симулятора
-        flightSimulator.current = new FlightSimulator(coordsData, ({ coordinate, rotation }) => {
-          if (airplaneFeature.current) {
-            airplaneFeature.current.setGeometry(new Point(coordinate));
-            iconRef.current.setRotation(rotation);
-          }
-        });
       })
-      .catch(e => console.error(e));
+      .catch(e => console.error('Ошибка при загрузке маршрута:', e));
+  }, []);
+
+  // Инициализация карты после получения координат
+  useEffect(() => {
+    if (coords.length === 0 || map.current || !mapRef.current) return;
+
+    vectorSource.current = new VectorSource();
+
+    const vectorLayer = new VectorLayer({
+      source: vectorSource.current,
+      style: new Style({
+        image: new CircleStyle({
+          radius: 6,
+          fill: new Fill({ color: 'red' }),
+          stroke: new Stroke({ color: 'white', width: 2 }),
+        }),
+        stroke: new Stroke({
+          color: '#3399CC',
+          width: 3,
+        }),
+        text: new Text({
+          font: '14px sans-serif',
+          fill: new Fill({ color: 'black' }),
+          offsetY: -15,
+        }),
+      }),
+    });
+
+    map.current = new Map({
+      target: mapRef.current,
+      layers: [
+        new TileLayer({ source: new OSM() }),
+        vectorLayer,
+      ],
+      view: new View({
+        center: coords[0],
+        zoom: 10,
+      }),
+    });
+
+    // Добавление точек и линий
+    coords.forEach(coord => {
+      vectorSource.current?.addFeature(new Feature({ geometry: new Point(coord) }));
+    });
+
+    for (let i = 0; i < coords.length - 1; i++) {
+      vectorSource.current?.addFeature(new Feature({
+        geometry: new LineString([coords[i], coords[i + 1]]),
+      }));
+    }
+
+    // Инициализация самолёта
+    const planeFeature = new Feature<Point>(new Point(coords[0]));
+    planeFeature.setStyle(new Style({ image: iconRef.current }));
+    vectorSource.current?.addFeature(planeFeature);
+    airplaneFeature.current = planeFeature;
+
+    // Инициализация симулятора
+    flightSimulator.current = new FlightSimulator(coords, ({ coordinate, rotation }) => {
+      if (airplaneFeature.current) {
+        airplaneFeature.current.setGeometry(new Point(coordinate));
+        iconRef.current.setRotation(rotation);
+      }
+    });
 
     return () => {
       if (map.current) map.current.setTarget(undefined);
     };
-  }, []);
+  }, [coords]);
 
   // Синхронизация скорости
   useEffect(() => {

@@ -215,6 +215,14 @@ export default function App(): JSX.Element {
     setIsAnimating(false);
   };
 
+  const toggleAnimation = () => {
+    if (isAnimating) {
+      stopAnimation();
+    } else {
+      startAnimation();
+    }
+  };
+
   const resetRoute = () => {
     stopAnimation();
     if (flightSimulator.current) {
@@ -256,12 +264,25 @@ export default function App(): JSX.Element {
         <button className={styles.button} onClick={loadRoute}>
           Загрузить маршрут
         </button>
-        <button className={styles.button} onClick={startAnimation} disabled={isAnimating}>
-          Запустить
+
+        {/* Кнопка Старт/Стоп */}
+        <button
+          className={styles.playPauseButton}
+          onClick={toggleAnimation}
+          aria-label={isAnimating ? 'Остановить' : 'Запустить'}
+        >
+          {isAnimating ? (
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="white">
+              <rect x="6" y="4" width="4" height="16" />
+              <rect x="14" y="4" width="4" height="16" />
+            </svg>
+          ) : (
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="white">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          )}
         </button>
-        <button className={styles.button} onClick={stopAnimation} disabled={!isAnimating}>
-          Остановить
-        </button>
+
         <button className={styles.button} onClick={resetRoute}>
           Сбросить
         </button>
